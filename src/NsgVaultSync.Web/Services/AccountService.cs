@@ -10,7 +10,8 @@ public static class NsgAuth
 {
     public const string Scheme = "NsgVaultSync";
     public const string SessionClaim = "nsgvaultsync:session";
-    public static readonly TimeSpan SessionLifetime = TimeSpan.FromDays(30);
+    // Short: this app leads to the master password. Through MatIdentity the next sign-in needs no click.
+    public static readonly TimeSpan SessionLifetime = TimeSpan.FromHours(12);
 }
 
 /// <summary>The people and their sessions: the local sign-in, the sign-in through MatIdentity, the sign-out and the check of a session on every request.</summary>

@@ -58,7 +58,7 @@ builder.Services.AddAuthentication(NsgAuth.Scheme)
         options.AccessDeniedPath = "/AccessDenied";
         options.ReturnUrlParameter = "returnUrl";
         // Shorter than in the other apps: this one handles the way to the master password.
-        options.ExpireTimeSpan = TimeSpan.FromHours(12);
+        options.ExpireTimeSpan = NsgAuth.SessionLifetime;
         options.SlidingExpiration = true;
         options.Events.OnValidatePrincipal = async context =>
         {
