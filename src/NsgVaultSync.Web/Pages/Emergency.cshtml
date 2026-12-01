@@ -1,0 +1,57 @@
+@page
+@model EmergencyModel
+@{
+    ViewData["Title"] = "Notfall";
+    ViewData["Sub"] = "Bitwarden geht nicht? So arbeitest du mit der Reserve weiter – und so kommst du zurück.";
+    ViewData["Crumbs"] = new List<(string, string?)> { ("Notfall", null) };
+    var address = Model.ReserveServer ?? "(Adresse deines Vaultwarden – in den Einstellungen noch nicht eingetragen)";
+}
+
+<div class="mat-alert @(Model.LastGood is null ? "mat-alert--warning" : "mat-alert--info")">@Ui.Icon("info")<div class="mat-alert__body">
+    @if (Model.LastGood is null)
+    {
+        <text><strong>Die Reserve ist noch leer.</strong> Erst nach dem ersten Abgleich steht dort dein Tresor.</text>
+    }
+    else
+    {
+        <text>Die Reserve hat den Stand vom <strong>@Ui.Local(Model.LastGood.FinishedUtc)</strong> (@Ui.Number(Model.LastGood.ReserveItemsAfter) Einträge). Was du danach in Bitwarden geändert hast, fehlt dort.</text>
+    }
+</div></div>
+
+<div class="nsv-pair">
+    <section class="mat-card" aria-labelledby="switch-title">
+        <div class="mat-card__head">@Ui.Icon("shield")<h2 class="mat-card__title" id="switch-title">Auf die Reserve umschalten</h2></div>
+        <div class="mat-card__body mat-prose">
+            <ol>
+                <li>In der Bitwarden-App oder Browser-Erweiterung <strong>abmelden</strong>.</li>
+                <li>Auf der Anmeldeseite bei „Angemeldet bei“ bzw. „Region“ <strong>Selbst gehostet</strong> wählen.</li>
+                <li>Als Server-Adresse eintragen: <span class="nsv-code">@address</span>
+                    @if (Model.ReserveServer is not null) { <button type="button" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" data-copy="@Model.ReserveServer" aria-label="Adresse kopieren" data-tip="Adresse kopieren">@Ui.Icon("copy")</button> }
+                </li>
+                <li>Mit deiner E-Mail-Adresse und deinem <strong>Master-Passwort</strong> anmelden (oder „Single Sign-On“ über MatIdentity).</li>
+                <li>Weiterarbeiten wie gewohnt – Ausfüllen, Passkeys, alles wie bei Bitwarden.</li>
+            </ol>
+        </div>
+    </section>
+
+    <section class="mat-card" aria-labelledby="back-title">
+        <div class="mat-card__head">@Ui.Icon("restore")<h2 class="mat-card__title" id="back-title">Zurück zu Bitwarden</h2></div>
+        <div class="mat-card__body mat-prose">
+            <ol>
+                <li>Was du in der Zwischenzeit in der Reserve geändert oder neu angelegt hast, <strong>zuerst nach Bitwarden übertragen</strong> – von Hand,
+                    oder in Vaultwarden unter Werkzeuge → Tresor exportieren und in Bitwarden importieren.</li>
+                <li>Die Apps wieder auf <strong>bitwarden.com</strong> (bzw. deine Region) umstellen und anmelden.</li>
+                <li>Hier erneut <a href="/Sync">abgleichen</a>. Hat sich die Reserve seit dem letzten Abgleich geändert, hält nsgVaultSync vorher an und fragt nach –
+                    damit nichts verloren geht, was nur in der Reserve steht.</li>
+            </ol>
+        </div>
+    </section>
+</div>
+
+<section class="mat-card" aria-labelledby="archive-title" style="margin-top: 1rem">
+    <div class="mat-card__head">@Ui.Icon("archive")<h2 class="mat-card__title" id="archive-title">Auch der Server ist weg?</h2></div>
+    <div class="mat-card__body">
+        <p class="mat-m-0">Dann hilft eine <a href="/Backups">Sicherung</a>, die du vorher heruntergeladen hast: Sie lässt sich mit dem Master-Passwort vom Tag des Abgleichs
+            in jedes neue Bitwarden- oder Vaultwarden-Konto importieren.</p>
+    </div>
+</section>

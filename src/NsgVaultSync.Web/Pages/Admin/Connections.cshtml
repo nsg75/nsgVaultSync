@@ -1,0 +1,8 @@
+@page
+@{
+    ViewData["Title"] = "Verbindungen";
+    ViewData["Sub"] = "Was nsgVaultSync von anderen Apps nutzt. MatOS verbindet das selbst; von Hand nur nötig, wenn nsgVaultSync ohne MatOS läuft.";
+    ViewData["Crumbs"] = new List<(string, string?)> { ("Verbindungen", null) };
+}
+@addTagHelper *, NsgVaultSync.Web
+<mat-connections />

@@ -1,0 +1,82 @@
+@page
+@model IndexModel
+@using NsgVaultSync.Web.Platform
+@{
+    ViewData["Title"] = "Übersicht";
+    ViewData["Sub"] = "Die Reserve deines Bitwarden-Tresors in Vaultwarden – wie aktuell sie ist und was zuletzt geschah.";
+    ViewData["Crumbs"] = new List<(string, string?)> { ("Übersicht", null) };
+    var days = Model.DaysSince;
+    var tone = days is null ? "mat-stat--warning" : days > SyncPlatform.OverdueDays ? "mat-stat--warning" : Model.LastGood!.Outcome == SyncOutcome.Warning ? "mat-stat--info" : "mat-stat--success";
+}
+@section HeadActions {
+    <div class="mat-page__actions"><a class="mat-btn mat-btn--primary" href="/Sync">@Ui.Icon("refresh")<span>Jetzt abgleichen</span></a></div>
+}
+
+@if (!Model.Settings.IsComplete)
+{
+    <div class="mat-alert mat-alert--info">@Ui.Icon("settings")<div class="mat-alert__body"><strong>Noch nicht eingerichtet.</strong> Trag in den <a href="/Settings">Einstellungen</a> die Adressen und API-Schlüssel von Bitwarden und deiner Reserve ein.</div></div>
+}
+@if (Model.Running is { } running)
+{
+    <div class="mat-alert mat-alert--info">@Ui.Icon("refresh")<div class="mat-alert__body"><strong>Ein Abgleich läuft gerade.</strong> <a href="/Sync?run=@running.RunId">Fortschritt ansehen</a></div></div>
+}
+else if (Model.Last is { Outcome: SyncOutcome.Failed or SyncOutcome.Stopped } last)
+{
+    <div class="mat-alert @(last.Outcome == SyncOutcome.Failed ? "mat-alert--danger" : "mat-alert--warning")">@Ui.Icon("alert")<div class="mat-alert__body"><strong>Der letzte Abgleich am @Ui.Local(last.StartedUtc) ist nicht durchgelaufen.</strong> @last.Message <a href="/Sync">Erneut abgleichen</a></div></div>
+}
+
+<div class="mat-stats" style="margin-bottom: 1rem">
+    <a class="mat-stat @tone" href="/History">
+        <span class="mat-stat__label">Letzter Abgleich</span>
+        <span class="mat-stat__value">@Ui.Ago(Model.LastGood?.FinishedUtc)</span>
+        <span class="mat-stat__delta">@(Model.LastGood is null ? "Die Reserve ist noch leer" : Ui.Local(Model.LastGood.FinishedUtc))</span>
+        <span class="mat-stat__icon">@Ui.Icon("refresh")</span>
+    </a>
+    <div class="mat-stat">
+        <span class="mat-stat__label">Einträge in der Reserve</span>
+        <span class="mat-stat__value">@Ui.Number(Model.LastGood?.ReserveItemsAfter)</span>
+        <span class="mat-stat__delta">@(Model.LastGood is null ? "–" : $"{Ui.Number(Model.LastGood.ReserveFoldersAfter)} Ordner")</span>
+        <span class="mat-stat__icon">@Ui.Icon("lock")</span>
+    </div>
+    <div class="mat-stat">
+        <span class="mat-stat__label">Nächste Erinnerung</span>
+        <span class="mat-stat__value">@Model.NextReminder.ToString("dd.MM.", Ui.De)</span>
+        <span class="mat-stat__delta">am @Model.Settings.ReminderDay. jedes Monats, 9 Uhr</span>
+        <span class="mat-stat__icon">@Ui.Icon("bell")</span>
+    </div>
+    <a class="mat-stat" href="/Backups">
+        <span class="mat-stat__label">Sicherungen</span>
+        <span class="mat-stat__value">@Model.Archives</span>
+        <span class="mat-stat__delta">von höchstens @Model.Settings.ArchiveKeep</span>
+        <span class="mat-stat__icon">@Ui.Icon("archive")</span>
+    </a>
+</div>
+
+<section class="mat-card" aria-labelledby="recent-title">
+    <div class="mat-card__head">@Ui.Icon("clock")<h2 class="mat-card__title" id="recent-title">Zuletzt</h2></div>
+    <div class="mat-card__body">
+        @if (Model.Recent.Count == 0)
+        {
+            <div class="mat-empty">
+                <span class="mat-empty__icon">@Ui.Icon("shield")</span>
+                <div class="mat-empty__title">Noch kein Abgleich</div>
+                <p>Richte zuerst die beiden Tresore in den Einstellungen ein, dann starte den ersten Abgleich.</p>
+                <a class="mat-btn mat-btn--primary" href="@(Model.Settings.IsComplete ? "/Sync" : "/Settings")">@Ui.Icon(Model.Settings.IsComplete ? "refresh" : "settings")<span>@(Model.Settings.IsComplete ? "Ersten Abgleich starten" : "Zu den Einstellungen")</span></a>
+            </div>
+        }
+        else
+        {
+            <ol class="mat-timeline">
+                @foreach (var run in Model.Recent)
+                {
+                    var css = run.Outcome switch { SyncOutcome.Succeeded => "mat-timeline__ok", SyncOutcome.Warning or SyncOutcome.Stopped => "mat-timeline__warn", SyncOutcome.Failed => "mat-timeline__error", _ => "" };
+                    <li class="@css">
+                        <span class="mat-timeline__time">@Ui.Local(run.StartedUtc)</span>
+                        @Ui.Outcome(run.Outcome) <span>@run.Message</span>
+                    </li>
+                }
+            </ol>
+            <a href="/History">Ganzer Verlauf</a>
+        }
+    </div>
+</section>

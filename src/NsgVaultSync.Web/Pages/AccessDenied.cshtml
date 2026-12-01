@@ -1,0 +1,11 @@
+@page
+@{
+    Layout = "_AuthLayout";
+    ViewData["Title"] = "Kein Zugriff";
+}
+<div class="mat-empty">
+    <span class="mat-empty__icon">@Ui.Icon("lock")</span>
+    <div class="mat-empty__title">Kein Zugriff</div>
+    <p>Dieses Konto darf nsgVaultSync nicht verwenden. Frag den Administrator von MatOS, ob er dir die App freigibt.</p>
+    <a class="mat-btn mat-btn--ghost" href="/Account/Logout">@Ui.Icon("logout")<span>Abmelden</span></a>
+</div>

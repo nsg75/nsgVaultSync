@@ -1,0 +1,21 @@
+@inject IconSprite Sprite
+<!DOCTYPE html>
+<html lang="de" data-app="nsgvaultsync" data-dlg-ok="OK" data-dlg-cancel="Abbrechen" data-dlg-close="Schließen" data-dlg-confirm="Bitte bestätigen" data-dlg-notice="Hinweis" data-dlg-input="Eingabe" data-copied="Kopiert" data-msg-required="Bitte ausfüllen." data-msg-type="Bitte einen gültigen Wert eingeben." data-msg-pattern="Das Format stimmt nicht." data-msg-range="Der Wert liegt außerhalb des erlaubten Bereichs.">
+<head>
+    <partial name="_Head" />
+</head>
+<body>
+    @Sprite.Html
+    @* Sign-in and error pages without a menu: a centred card (SHELL-11). *@
+    <main class="mat-auth" id="main">
+        <div class="mat-auth__card">
+            <div class="mat-auth__brand">
+                <span class="mat-logo" data-app="nsgvaultsync" role="img" aria-label="nsgVaultSync">@Ui.Icon("shield")</span>
+                <div><strong>nsgVaultSync</strong><div class="mat-muted">@(ViewData["Title"] ?? "")</div></div>
+            </div>
+            @RenderBody()
+        </div>
+    </main>
+    <script src="~/matui/matui.js" asp-append-version="true"></script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+MIT License
+
+Copyright (c) 2026 nsg75
+
+This license covers the code of nsgVaultSync. It does NOT cover the following parts, which belong to their
+authors and are under their own terms:
+
+- src/NsgVaultSync.Web/MatPlatform/    – MatPlatform, a copy from Real-TTX/MatDesign, used with the permission of its author
+- src/NsgVaultSync.Web/wwwroot/matui/  – MatUi, a copy from Real-TTX/MatDesign, used with the permission of its author
+- The Bitwarden CLI in the image (bitwarden/clients, GPL-3.0) is downloaded unchanged when the image is built; it is not in this repository.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

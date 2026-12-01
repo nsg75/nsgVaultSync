@@ -1,0 +1,51 @@
+@page
+@model HistoryModel
+@{
+    ViewData["Title"] = "Verlauf";
+    ViewData["Sub"] = "Jeder Abgleich mit seinen Zahlen. Inhalte der Tresore stehen nirgends, nur wie viele Einträge und Ordner es waren.";
+    ViewData["Crumbs"] = new List<(string, string?)> { ("Verlauf", null) };
+}
+
+@if (Model.Runs.Count == 0)
+{
+    <div class="mat-empty mat-empty--framed">
+        <span class="mat-empty__icon">@Ui.Icon("clock")</span>
+        <div class="mat-empty__title">Noch kein Abgleich</div>
+        <p>Hier steht jeder Abgleich, sobald du den ersten gestartet hast.</p>
+        <a class="mat-btn mat-btn--primary" href="/Sync">@Ui.Icon("refresh")<span>Abgleichen</span></a>
+    </div>
+}
+else
+{
+    <div class="mat-table-wrap">
+        <table class="mat-table">
+            <caption class="mat-sr-only">Verlauf der Abgleiche</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Gestartet</th>
+                    <th scope="col">Ergebnis</th>
+                    <th scope="col" class="mat-num">Bitwarden</th>
+                    <th scope="col" class="mat-num mat-hide-sm">Reserve vorher</th>
+                    <th scope="col" class="mat-num">Reserve nachher</th>
+                    <th scope="col" class="mat-hide-sm">Sicherung</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var run in Model.Runs)
+                {
+                    <tr>
+                        <td data-label="Gestartet" class="mat-table__primary">
+                            <a href="/Sync?run=@run.Id">@Ui.Local(run.StartedUtc)</a>
+                            <div class="mat-muted mat-small">@run.Message@(run.Forced ? " (Trotzdem übernehmen)" : "") – @run.StartedBy</div>
+                        </td>
+                        <td data-label="Ergebnis">@Ui.Outcome(run.Outcome)</td>
+                        <td data-label="Bitwarden" class="mat-num">@Ui.Number(run.SourceItems)</td>
+                        <td data-label="Reserve vorher" class="mat-num mat-hide-sm">@Ui.Number(run.ReserveItemsBefore)</td>
+                        <td data-label="Reserve nachher" class="mat-num">@Ui.Number(run.ReserveItemsAfter)</td>
+                        <td data-label="Sicherung" class="mat-hide-sm nsv-code">@(run.ArchiveFile ?? "–")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

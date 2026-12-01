@@ -1,0 +1,109 @@
+@page
+@model SettingsModel
+@{
+    ViewData["Title"] = "Einstellungen";
+    ViewData["Sub"] = "Die beiden Tresore und ihre API-Schlüssel, die Erinnerung. Das Master-Passwort steht hier nicht – das gibst du bei jedem Abgleich ein.";
+    ViewData["Crumbs"] = new List<(string, string?)> { ("Einstellungen", null) };
+    var regions = new (string Value, string Label, string Text)[]
+    {
+        (VaultServers.BitwardenCom, "bitwarden.com", "Der übliche Server (USA)."),
+        (VaultServers.BitwardenEu, "bitwarden.eu", "Für Konten in der EU-Region."),
+        (SettingsModel.Custom, "Eigener Server", "Eine eigene Adresse, unten eintragen."),
+    };
+}
+
+@if (Model.Message is not null)
+{
+    <div class="mat-alert mat-alert--success">@Ui.Icon("check-circle")<div class="mat-alert__body">@Model.Message</div></div>
+}
+@if (Model.Problem is not null)
+{
+    <div class="mat-alert mat-alert--danger">@Ui.Icon("alert")<div class="mat-alert__body">@Model.Problem</div></div>
+}
+
+<form method="post" class="nsv-stack" autocomplete="off">
+    <div asp-validation-summary="All" class="mat-text-danger"></div>
+    <div class="nsv-pair">
+        <section class="mat-card" aria-labelledby="bw-title">
+            <div class="mat-card__head">@Ui.Icon("lock")<h2 class="mat-card__title" id="bw-title">Bitwarden</h2></div>
+            <div class="mat-card__body mat-stack">
+                <fieldset class="mat-field mat-fieldset">
+                    <legend class="mat-legend">Server</legend>
+                    <div class="mat-choices">
+                        @foreach (var (value, label, text) in regions)
+                        {
+                            <label class="mat-choice">
+                                <input type="radio" name="Region" value="@value" checked="@(Model.Region == value)" />
+                                <span class="mat-choice__text"><strong>@label</strong><small>@text</small></span>
+                            </label>
+                        }
+                    </div>
+                </fieldset>
+                <div class="mat-field">
+                    <label class="mat-label" for="custom">Eigene Adresse</label>
+                    <input class="mat-input" id="custom" name="CustomServer" value="@Model.CustomServer" placeholder="https://…" inputmode="url" />
+                    <span asp-validation-for="CustomServer" class="mat-text-danger"></span>
+                </div>
+                <div class="mat-field">
+                    <label class="mat-label" for="bw-id">client_id</label>
+                    <input class="mat-input nsv-code" id="bw-id" name="BitwardenClientId" value="@Model.BitwardenClientId" placeholder="user.…" spellcheck="false" />
+                </div>
+                <div class="mat-field">
+                    <label class="mat-label" for="bw-secret">client_secret</label>
+                    <input class="mat-input nsv-code" id="bw-secret" name="BitwardenClientSecret" type="password" autocomplete="new-password"
+                           placeholder="@(Model.BitwardenSecretSet ? "gespeichert – leer lassen, um es zu behalten" : "")" />
+                </div>
+                <p class="mat-hint mat-m-0">Im Web-Tresor von Bitwarden unter Einstellungen → Sicherheit → Schlüssel → <em>API-Schlüssel anzeigen</em>.</p>
+            </div>
+        </section>
+
+        <section class="mat-card" aria-labelledby="reserve-title">
+            <div class="mat-card__head">@Ui.Icon("shield")<h2 class="mat-card__title" id="reserve-title">Reserve (Vaultwarden)</h2></div>
+            <div class="mat-card__body mat-stack">
+                <div class="mat-field">
+                    <label class="mat-label" for="reserve">Adresse</label>
+                    <input class="mat-input" id="reserve" name="ReserveServer" value="@Model.ReserveServer" placeholder="https://vaultwarden.example.com" inputmode="url" />
+                    <span asp-validation-for="ReserveServer" class="mat-text-danger"></span>
+                </div>
+                <div class="mat-field">
+                    <label class="mat-label" for="rs-id">client_id</label>
+                    <input class="mat-input nsv-code" id="rs-id" name="ReserveClientId" value="@Model.ReserveClientId" placeholder="user.…" spellcheck="false" />
+                </div>
+                <div class="mat-field">
+                    <label class="mat-label" for="rs-secret">client_secret</label>
+                    <input class="mat-input nsv-code" id="rs-secret" name="ReserveClientSecret" type="password" autocomplete="new-password"
+                           placeholder="@(Model.ReserveSecretSet ? "gespeichert – leer lassen, um es zu behalten" : "")" />
+                </div>
+                <p class="mat-hint mat-m-0">Im Reserve-Konto deines Vaultwarden an derselben Stelle: Einstellungen → Sicherheit → Schlüssel. Das Konto hat dasselbe Master-Passwort wie Bitwarden.</p>
+            </div>
+        </section>
+    </div>
+
+    <section class="mat-card" aria-labelledby="reminder-title">
+        <div class="mat-card__head">@Ui.Icon("bell")<h2 class="mat-card__title" id="reminder-title">Erinnerung und Sicherungen</h2></div>
+        <div class="mat-card__body mat-stack">
+            <div class="nsv-pair">
+                <div class="mat-field">
+                    <label class="mat-label" for="day">Tag der Erinnerung</label>
+                    <input class="mat-input" id="day" name="ReminderDay" type="number" min="1" max="28" value="@Model.ReminderDay" required />
+                    <p class="mat-hint mat-m-0">An diesem Tag jedes Monats um 9 Uhr; eine Woche später noch einmal, wenn bis dahin nicht abgeglichen ist.</p>
+                </div>
+                <div class="mat-field">
+                    <label class="mat-label" for="keep">Sicherungen behalten</label>
+                    <input class="mat-input" id="keep" name="ArchiveKeep" type="number" min="1" max="60" value="@Model.ArchiveKeep" required />
+                    <p class="mat-hint mat-m-0">So viele passwortgeschützte Exporte bleiben, die ältesten gehen.</p>
+                </div>
+            </div>
+            <dl class="mat-kv">
+                <dt>Benachrichtigung in MatOS</dt><dd>@(Model.CanNotify ? "verbunden" : "nicht verbunden")</dd>
+                <dt>Mail über MatSMTP</dt><dd>@(Model.CanMail ? "verbunden (an die Adresse deines Kontos)" : "nicht verbunden")</dd>
+            </dl>
+        </div>
+    </section>
+
+    <div class="nsv-foot">
+        <button type="submit" class="mat-btn mat-btn--primary">@Ui.Icon("save")<span>Speichern</span></button>
+        <button type="submit" class="mat-btn mat-btn--secondary" asp-page-handler="Test" data-tip="Meldet sich mit den gespeicherten API-Schlüsseln an beiden Tresoren an und wieder ab">@Ui.Icon("plug")<span>Verbindung prüfen</span></button>
+        <button type="submit" class="mat-btn mat-btn--ghost" asp-page-handler="TestReminder">@Ui.Icon("bell")<span>Test-Erinnerung senden</span></button>
+    </div>
+</form>

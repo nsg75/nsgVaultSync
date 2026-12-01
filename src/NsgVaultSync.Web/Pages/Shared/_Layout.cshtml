@@ -1,0 +1,97 @@
+@using System.Security.Claims
+@using NsgVaultSync.Web.Platform
+@inject IconSprite Sprite
+@{
+    // The shell of MatUi (MatDesign ShellSkeleton): the menu on the left, the top bar with the breadcrumbs, the page.
+    var path = Context.Request.Path.Value ?? "/";
+    var name = User.FindFirstValue(ClaimTypes.Name) ?? "";
+    var initials = string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => char.ToUpperInvariant(p[0])));
+    var crumbs = ViewData["Crumbs"] as IReadOnlyList<(string Label, string? Url)> ?? [];
+    string Item(string href) => (href == "/" ? path == "/" : path.StartsWith(href, StringComparison.OrdinalIgnoreCase)) ? "mat-nav__item is-active" : "mat-nav__item";
+    string? Aria(string href) => (href == "/" ? path == "/" : path.StartsWith(href, StringComparison.OrdinalIgnoreCase)) ? "page" : null;
+}
+<!DOCTYPE html>
+<html lang="de" data-app="nsgvaultsync" data-dlg-ok="OK" data-dlg-cancel="Abbrechen" data-dlg-close="Schließen" data-dlg-confirm="Bitte bestätigen" data-dlg-notice="Hinweis" data-dlg-input="Eingabe" data-copied="Kopiert" data-msg-required="Bitte ausfüllen." data-msg-type="Bitte einen gültigen Wert eingeben." data-msg-pattern="Das Format stimmt nicht." data-msg-range="Der Wert liegt außerhalb des erlaubten Bereichs.">
+<head>
+    <partial name="_Head" />
+    @await RenderSectionAsync("Head", required: false)
+</head>
+<body>
+    <a class="mat-skip" href="#main">Zum Inhalt springen</a>
+    @Sprite.Html
+
+    <div class="mat-app">
+        <aside class="mat-nav" id="mat-nav">
+            <div class="mat-nav__brand">
+                <a href="/">
+                    <span class="mat-logo" data-app="nsgvaultsync" role="img" aria-label="nsgVaultSync">@Ui.Icon("shield")</span>
+                    <span><span class="mat-nav__name">nsgVaultSync</span><span class="mat-nav__tagline">Reserve für Bitwarden</span></span>
+                </a>
+                <button type="button" class="mat-btn mat-btn--ghost mat-btn--icon mat-nav__close" data-nav-close aria-label="Menü schließen">@Ui.Icon("x")</button>
+            </div>
+
+            <nav class="mat-nav__scroll" aria-label="Hauptmenü">
+                <ul class="mat-nav__list">
+                    <li><a class="mat-nav__item mat-nav__item--primary" href="/Sync">@Ui.Icon("refresh")<span>Abgleichen</span></a></li>
+                    <li><a class="@Item("/")" href="/" aria-current="@Aria("/")">@Ui.Icon("dashboard")<span>Übersicht</span></a></li>
+                    <li><a class="@Item("/History")" href="/History" aria-current="@Aria("/History")">@Ui.Icon("clock")<span>Verlauf</span></a></li>
+                    <li><a class="@Item("/Backups")" href="/Backups" aria-current="@Aria("/Backups")">@Ui.Icon("archive")<span>Sicherungen</span></a></li>
+                    <li><a class="@Item("/Emergency")" href="/Emergency" aria-current="@Aria("/Emergency")">@Ui.Icon("help-circle")<span>Notfall</span></a></li>
+                    <li><a class="@Item("/Settings")" href="/Settings" aria-current="@Aria("/Settings")">@Ui.Icon("settings")<span>Einstellungen</span></a></li>
+                </ul>
+            </nav>
+
+            <div class="mat-nav__foot">
+                <div class="mat-nav__account">
+                    <button type="button" class="mat-user" data-menu-toggle="user-menu" aria-haspopup="menu" aria-expanded="false">
+                        <span class="mat-avatar" aria-hidden="true">@initials</span>
+                        <span class="mat-user__text"><span class="mat-user__name">@name</span><span class="mat-user__role">Administrator</span></span>
+                        @Ui.Icon("chevron-up", "mat-user__chev")
+                    </button>
+                    <partial name="_Theme" />
+                </div>
+                <div class="mat-nav__version">nsgVaultSync @SyncPlatform.Version</div>
+            </div>
+        </aside>
+
+        <div class="mat-main">
+            <header class="mat-topbar">
+                <button type="button" class="mat-burger" data-nav-toggle aria-label="Menü öffnen" aria-controls="mat-nav" aria-expanded="false">@Ui.Icon("menu")</button>
+                <nav class="mat-crumbs" aria-label="Brotkrumen">
+                    <ol>
+                        <li><a href="/">nsgVaultSync</a></li>
+                        @foreach (var (label, url) in crumbs)
+                        {
+                            if (url is null) { <li aria-current="page">@label</li> }
+                            else { <li><a href="@url">@label</a></li> }
+                        }
+                    </ol>
+                </nav>
+                <div class="mat-topbar__actions">@await RenderSectionAsync("Actions", required: false)</div>
+            </header>
+
+            <main class="mat-page" id="main">
+                @if (ViewData["Title"] is string title)
+                {
+                    <div class="mat-page__head">
+                        <div class="mat-page__title"><h1>@title</h1>@if (ViewData["Sub"] is string sub) { <p class="mat-page__sub">@sub</p> }</div>
+                        @await RenderSectionAsync("HeadActions", required: false)
+                    </div>
+                }
+                @RenderBody()
+            </main>
+        </div>
+    </div>
+
+    <div class="mat-menu" id="user-menu" role="menu" aria-label="@name" hidden>
+        <div class="mat-menu__head"><span class="mat-avatar" aria-hidden="true">@initials</span><div><strong>@name</strong><small>@(User.FindFirstValue(ClaimTypes.Email) ?? "Lokales Konto")</small></div></div>
+        @* The Connections area of the Mat apps (what nsgVaultSync uses of other apps): MatOS connects everything itself, so it is only here, for a check. *@
+        <a class="mat-menu__item" role="menuitem" href="/Admin/Connections">@Ui.Icon("link")<span>Verbindungen</span></a>
+        <div class="mat-menu__sep" role="separator"></div>
+        <a class="mat-menu__item" role="menuitem" href="/Account/Logout">@Ui.Icon("logout")<span>Abmelden</span></a>
+    </div>
+
+    <script src="~/matui/matui.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

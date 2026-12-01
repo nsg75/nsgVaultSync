@@ -1,0 +1,23 @@
+/* nsgVaultSync – the accent (not yet in MatDesign's registry: a deep blue, white on it 6.7:1) and the little that only this app draws. */
+[data-app="nsgvaultsync"] { --mat-app-accent: #1d4ed8; }
+
+/* Two cards side by side on a wide screen, below each other on a phone. */
+.nsv-pair { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 900px) { .nsv-pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+
+.nsv-stack { display: grid; gap: 1rem; }
+.nsv-narrow { max-width: 40rem; }
+.nsv-foot { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.nsv-inline { display: inline; margin: 0; }
+
+/* The steps of a run (a MatUi timeline): a running step has the spinner, a skipped one is faint. */
+.nsv-steps > li[data-state="Pending"]::after, .nsv-steps > li[data-state="Skipped"]::after { background: var(--mat-border-strong); }
+.nsv-steps > li[data-state="Skipped"] { color: var(--mat-text-faint); }
+.nsv-steps > li[data-state="Running"]::after { animation: nsv-pulse 1s ease-in-out infinite; }
+.nsv-steps .mat-spinner { vertical-align: -3px; margin-left: .35rem; }
+.nsv-step__detail { display: block; color: var(--mat-text-muted); font-size: var(--mat-fs-sm); }
+@keyframes nsv-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .nsv-steps > li[data-state="Running"]::after { animation: none; } }
+
+.nsv-questions { margin: .5rem 0 0; padding-left: 1.2rem; display: grid; gap: .35rem; }
+.nsv-code { font-family: var(--mat-mono); overflow-wrap: anywhere; }

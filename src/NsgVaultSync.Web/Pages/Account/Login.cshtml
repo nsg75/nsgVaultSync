@@ -1,0 +1,57 @@
+@page
+@model NsgVaultSync.Web.Pages.Account.LoginModel
+@{
+    Layout = "_AuthLayout";
+    ViewData["Title"] = "Anmelden";
+    var linking = Model.PendingLink is not null;
+    var offerIdentity = Model.IdentityEnabled && !linking;
+}
+
+@if (Model.SsoError)
+{
+    <div class="mat-alert mat-alert--danger">@Ui.Icon("alert")<div class="mat-alert__body"><strong>Anmeldung über MatIdentity fehlgeschlagen.</strong> MatIdentity hat die Anmeldung nicht bestätigt oder ist gerade nicht erreichbar. Versuche es erneut oder melde dich mit dem lokalen Konto an.</div></div>
+}
+@if (linking)
+{
+    <div class="mat-alert mat-alert--info">@Ui.Icon("link")<div class="mat-alert__body"><strong>Konto mit MatIdentity verbinden.</strong> Hier gibt es schon ein Konto mit der Adresse <strong>@(Model.PendingLink!.Email ?? Model.PendingLink.PreferredUserName)</strong>. Melde dich einmal mit seinem Passwort an, um es zu verbinden. Ist das nicht dein Konto, brich ab: es wird nichts verbunden.</div></div>
+}
+@if (Model.SignedOut)
+{
+    <div class="mat-alert mat-alert--success">@Ui.Icon("check-circle")<div class="mat-alert__body">Du bist abgemeldet.</div></div>
+}
+
+<div class="mat-stack">
+    @if (offerIdentity)
+    {
+        <a class="mat-btn mat-btn--primary mat-btn--lg mat-btn--block" href="@Model.IdentitySignInUrl">@Ui.Icon("login")<span>Mit MatIdentity anmelden</span></a>
+        @if (!Model.ShowLocalForm)
+        {
+            <p class="mat-muted mat-text-center mat-m-0"><a href="@Model.LocalSignInUrl">Mit lokalem Konto anmelden</a></p>
+        }
+    }
+
+    @if (Model.ShowLocalForm)
+    {
+        <form method="post" class="mat-form mat-stack" autocomplete="on">
+            <div asp-validation-summary="ModelOnly" class="mat-text-danger"></div>
+            <input type="hidden" name="ReturnUrl" value="@Model.ReturnUrl" />
+            <div class="mat-field">
+                <label class="mat-label" for="user">Benutzer</label>
+                <input class="mat-input" id="user" name="UserName" value="@Model.UserName" autocomplete="username" required autofocus="@(!offerIdentity)" />
+            </div>
+            <div class="mat-field">
+                <label class="mat-label" for="password">Passwort</label>
+                <input class="mat-input" id="password" name="Password" type="password" autocomplete="current-password" required />
+            </div>
+            <label class="mat-check"><input type="checkbox" name="RememberMe" value="true" checked /><span class="mat-check__text">Angemeldet bleiben</span></label>
+            <button type="submit" class="mat-btn @(offerIdentity ? "mat-btn--secondary" : "mat-btn--primary") mat-btn--block">@Ui.Icon("login")<span>@(linking ? "Anmelden und verbinden" : "Anmelden")</span></button>
+        </form>
+        @if (linking)
+        {
+            <form method="post" asp-page-handler="CancelLink">
+                <input type="hidden" name="ReturnUrl" value="@Model.ReturnUrl" />
+                <button type="submit" class="mat-btn mat-btn--ghost mat-btn--block">@Ui.Icon("x")<span>Abbrechen</span></button>
+            </form>
+        }
+    }
+</div>

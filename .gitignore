@@ -1,0 +1,14 @@
+bin/
+obj/
+*.user
+.vs/
+.vscode/
+.idea/
+TestResults/
+# The data folder of a local run (database, keys, CLI profiles, archives)
+src/NsgVaultSync.Web/appdata/
+# Exports of a vault never belong in the repository
+*.json.export
+bitwarden_export*.json
+# Local tool settings
+.claude/

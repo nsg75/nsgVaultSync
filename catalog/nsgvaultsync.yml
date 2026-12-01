@@ -1,0 +1,63 @@
+# nsgVaultSync – the entry for the MatOS store. Copy it to /data/catalog/nsgvaultsync.yml in the data volume of MatOS, then Store → Reload catalog.
+# The image is built by the GitHub Actions of github.com/nsg75/nsgVaultSync.
+x-matos:
+  id: nsgvaultsync
+  name: nsgVaultSync
+  tagline: Reserve für Bitwarden
+  description: Hält eine Reserve deines Bitwarden-Tresors in Vaultwarden aktuell. Einmal im Monat erinnert es dich; du gibst dein Master-Passwort ein, die App exportiert, prüft und übernimmt.
+  category: Tools
+  role: app
+  state: beta
+  stateNote: Eigene App; braucht Vaultwarden mit einem Reserve-Konto. Das Master-Passwort wird bei jedem Abgleich eingegeben und nie gespeichert.
+  icon: https://raw.githubusercontent.com/nsg75/nsgVaultSync/main/src/NsgVaultSync.Web/wwwroot/icon.svg
+  homepage: https://github.com/nsg75/nsgVaultSync
+  # The platform contract (/api): MatOS fills MAT_API_KEY and shows the Manage tab.
+  platform: true
+  consumes:
+    - capability: identity.oidc   # the sign-in through MatIdentity (MATIDENTITY_*)
+    - capability: mail.smtp       # the reminder by mail (MATSMTP_*)
+      params:
+        sender: nsgvaultsync
+    - capability: notify          # the reminder in MatOS (MATOS_NOTIFY_*)
+  ui:
+    service: web
+    port: 8080
+    hostPort: 4792
+    # With MatIdentity the app is opened here: its sign-in goes on to MatIdentity and back without a click.
+    signIn: /Account/Login
+  variables:
+    - key: NSGVAULTSYNC_ADMIN_PASSWORD
+      label: Passwort des lokalen Administrators
+      type: secret
+      generate: true
+      hidden: true
+    - key: TIMEZONE
+      label: Zeitzone (für die Erinnerung)
+      default: Europe/Berlin
+      advanced: true
+  notes:
+    - Braucht Vaultwarden (MatOS-Store) mit einem Reserve-Konto, das dasselbe Master-Passwort hat wie dein Bitwarden-Konto. Danach in Vaultwarden SIGNUPS_ALLOWED auf false.
+    - In nsgVaultSync unter Einstellungen die API-Schlüssel beider Konten eintragen (jeweils Einstellungen → Sicherheit → Schlüssel).
+    - Alles liegt im Volume nsgvaultsync-data (/data) – Datenbank, verschlüsselte API-Schlüssel, Sicherungen; die unverschlüsselte Arbeitskopie eines Abgleichs nur im Arbeitsspeicher (/dev/shm).
+    - Die lokale Anmeldung bleibt unter /Account/Login?local=1, auch wenn MatIdentity nicht erreichbar ist.
+  credentials:
+    - label: Benutzer (ohne MatIdentity)
+      value: admin
+    - label: Passwort
+      value: ${NSGVAULTSYNC_ADMIN_PASSWORD}
+      secret: true
+
+services:
+  web:
+    image: ghcr.io/nsg75/nsgvaultsync:latest
+    restart: unless-stopped
+    environment:
+      TZ: ${TIMEZONE:-Europe/Berlin}
+      NSGVAULTSYNC_ADMIN_PASSWORD: ${NSGVAULTSYNC_ADMIN_PASSWORD}
+      MAT_API_KEY: ${MAT_API_KEY}
+      MAT_FRAME_ANCESTORS: ${MAT_FRAME_ANCESTORS:-}
+    volumes:
+      - nsgvaultsync-data:/data
+
+volumes:
+  nsgvaultsync-data:

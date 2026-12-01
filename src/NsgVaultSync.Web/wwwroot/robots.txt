@@ -1,0 +1,3 @@
+# nsgVaultSync is not for search engines: the pages also say noindex.
+User-agent: *
+Disallow: /

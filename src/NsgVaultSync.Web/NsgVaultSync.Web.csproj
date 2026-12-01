@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <RootNamespace>NsgVaultSync.Web</RootNamespace>
+    <UserSecretsId>nsgvaultsync-web</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- MatPlatform (a copy from MatDesign in MatPlatform/) needs these two. -->
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.13" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="10.0.13" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.11" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="NsgVaultSync.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The local data folder of a development run is not part of the project. -->
+    <Content Remove="appdata\**" />
+    <None Remove="appdata\**" />
+    <Compile Remove="appdata\**" />
+  </ItemGroup>
+
+</Project>

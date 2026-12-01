@@ -1,0 +1,12 @@
+@* The head of every page: MatUi (theme before the first paint) and the app's own styles. *@
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<meta name="theme-color" content="#1d4ed8" />
+<meta name="robots" content="noindex, nofollow" />
+<meta name="referrer" content="same-origin" />
+<title>@(ViewData["Title"] is string t ? $"{t} · nsgVaultSync" : "nsgVaultSync")</title>
+<script src="~/matui/matui.boot.js" asp-append-version="true"></script>
+<link rel="stylesheet" href="~/matui/matui.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/app.css" asp-append-version="true" />
+<link rel="icon" href="~/icon.svg" type="image/svg+xml" />

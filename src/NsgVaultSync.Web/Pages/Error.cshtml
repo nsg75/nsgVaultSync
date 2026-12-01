@@ -1,0 +1,12 @@
+@page
+@{
+    Layout = "_AuthLayout";
+    var code = int.TryParse(Request.Query["code"], out var c) ? c : 500;
+    ViewData["Title"] = code == 404 ? "Nicht gefunden" : "Fehler";
+}
+<div class="mat-empty">
+    <span class="mat-empty__icon">@Ui.Icon(code == 404 ? "search" : "alert")</span>
+    <div class="mat-empty__title">@(code == 404 ? "Diese Seite gibt es nicht" : "Etwas ist schiefgegangen")</div>
+    <p>@(code == 404 ? "Der Link ist falsch oder die Seite gibt es nicht mehr." : "Bitte versuche es noch einmal.")</p>
+    <a class="mat-btn mat-btn--ghost" href="/">@Ui.Icon("home")<span>Zur Übersicht</span></a>
+</div>

@@ -1,0 +1,97 @@
+@page
+@model SyncModel
+@using NsgVaultSync.Web.Sync
+@{
+    ViewData["Title"] = "Abgleichen";
+    ViewData["Sub"] = "Bringt die Reserve in Vaultwarden auf den Stand deines Bitwarden-Tresors. Dauert etwa eine Minute.";
+    ViewData["Crumbs"] = new List<(string, string?)> { ("Abgleichen", null) };
+    var progress = Model.Progress;
+    var run = Model.RunRecord;
+    var running = run is not null && !Model.Finished;
+    var outcome = progress?.Outcome ?? run?.Outcome;
+    var stopped = Model.Finished && outcome == SyncOutcome.Stopped;
+}
+@section Head {
+    @if (running) { <noscript><meta http-equiv="refresh" content="3" /></noscript> }
+}
+
+@if (Model.Error is not null)
+{
+    <div class="mat-alert mat-alert--danger">@Ui.Icon("alert")<div class="mat-alert__body">@Model.Error</div></div>
+}
+
+@if (run is not null)
+{
+    <section class="mat-card nsv-narrow" aria-labelledby="run-title" style="margin-bottom: 1rem" data-run="@run.Id" data-running="@(running ? "true" : "false")">
+        <div class="mat-card__head">
+            @Ui.Icon("refresh")<h2 class="mat-card__title" id="run-title">Abgleich vom @Ui.Local(run.StartedUtc)</h2>
+            <span data-outcome>@(running ? Ui.Outcome(SyncOutcome.Running) : Ui.Outcome(outcome ?? SyncOutcome.Failed))</span>
+        </div>
+        <div class="mat-card__body mat-stack">
+            @if (progress is not null)
+            {
+                <ol class="mat-timeline nsv-steps" data-steps aria-live="polite">
+                    @foreach (var step in progress.Steps)
+                    {
+                        var css = step.State switch { StepState.Done => "mat-timeline__ok", StepState.Warning => "mat-timeline__warn", StepState.Failed => "mat-timeline__error", _ => "" };
+                        <li class="@css" data-state="@step.State">
+                            <span>@step.Label</span>@if (step.State == StepState.Running) { <span class="mat-spinner mat-spinner--sm" aria-hidden="true"></span> }
+                            @if (step.Detail is not null) { <span class="nsv-step__detail">@step.Detail</span> }
+                        </li>
+                    }
+                </ol>
+            }
+            <div data-result @(Model.Finished ? "" : "hidden")>
+                @if (Model.Finished)
+                {
+                    var message = progress?.Message ?? run.Message;
+                    var alert = outcome switch { SyncOutcome.Succeeded => "mat-alert--success", SyncOutcome.Warning or SyncOutcome.Stopped => "mat-alert--warning", _ => "mat-alert--danger" };
+                    <div class="mat-alert @alert">@Ui.Icon(outcome == SyncOutcome.Succeeded ? "check-circle" : "alert")<div class="mat-alert__body">
+                        <strong>@message</strong>
+                        @if (progress?.Questions.Count > 0)
+                        {
+                            <ul class="nsv-questions">@foreach (var q in progress.Questions) { <li>@q</li> }</ul>
+                        }
+                    </div></div>
+                }
+            </div>
+        </div>
+    </section>
+}
+
+@if (!running)
+{
+    <form method="post" class="mat-card nsv-narrow" aria-labelledby="start-title" autocomplete="off">
+        <div class="mat-card__head">@Ui.Icon(stopped ? "alert" : "lock")<h2 class="mat-card__title" id="start-title">@(stopped ? "Trotzdem übernehmen?" : run is null ? "Abgleich starten" : "Erneut abgleichen")</h2></div>
+        <div class="mat-card__body mat-stack">
+            @if (!Model.Settings.IsComplete)
+            {
+                <p class="mat-m-0">Trag zuerst in den <a href="/Settings">Einstellungen</a> Bitwarden und die Reserve ein.</p>
+            }
+            else
+            {
+                @if (stopped)
+                {
+                    <p class="mat-m-0">Nur wenn du sicher bist, dass Bitwarden richtig ist: Dann wird die Reserve trotzdem durch den Stand von Bitwarden ersetzt.</p>
+                    <input type="hidden" name="force" value="true" />
+                }
+                <div class="mat-field">
+                    <label class="mat-label" for="master">Master-Passwort</label>
+                    <input class="mat-input" id="master" name="masterPassword" type="password" autocomplete="off" required autofocus />
+                    <p class="mat-hint mat-m-0">Dasselbe für Bitwarden und die Reserve. Es wird nur für diesen Abgleich verwendet und nirgends gespeichert.</p>
+                </div>
+            }
+        </div>
+        @if (Model.Settings.IsComplete)
+        {
+            <div class="mat-card__foot nsv-foot">
+                <button type="submit" class="mat-btn @(stopped ? "mat-btn--danger" : "mat-btn--primary")">@Ui.Icon("refresh")<span>@(stopped ? "Trotzdem übernehmen" : "Abgleichen")</span></button>
+                @if (stopped) { <a class="mat-btn mat-btn--ghost" href="/">Abbrechen</a> }
+            </div>
+        }
+    </form>
+}
+
+@section Scripts {
+    <script src="~/js/sync.js" asp-append-version="true"></script>
+}

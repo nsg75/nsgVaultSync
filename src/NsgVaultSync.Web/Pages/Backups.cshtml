@@ -1,0 +1,47 @@
+@page
+@model BackupsModel
+@{
+    ViewData["Title"] = "Sicherungen";
+    ViewData["Sub"] = $"Bei jedem Abgleich ein passwortgeschützter Export deines Bitwarden-Tresors. Die {Model.Settings.ArchiveKeep} neuesten bleiben.";
+    ViewData["Crumbs"] = new List<(string, string?)> { ("Sicherungen", null) };
+}
+
+<div class="mat-alert mat-alert--info">@Ui.Icon("info")<div class="mat-alert__body">
+    Jede Datei ist mit dem <strong>Master-Passwort vom Tag des Abgleichs</strong> geschützt. Du kannst sie in jedes Bitwarden- oder Vaultwarden-Konto
+    importieren (Werkzeuge → Daten importieren → Format „Bitwarden (json)“). Lade ab und zu eine auf einen USB-Stick oder einen anderen Speicher –
+    hier auf dem Server liegen sie neben der Reserve.
+</div></div>
+
+@if (Model.Files.Count == 0)
+{
+    <div class="mat-empty mat-empty--framed">
+        <span class="mat-empty__icon">@Ui.Icon("archive")</span>
+        <div class="mat-empty__title">Noch keine Sicherung</div>
+        <p>Der erste Abgleich legt die erste an.</p>
+    </div>
+}
+else
+{
+    <div class="mat-table-wrap">
+        <table class="mat-table">
+            <caption class="mat-sr-only">Sicherungen</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Datei</th>
+                    <th scope="col">Angelegt</th>
+                    <th scope="col" class="mat-num">Größe</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var file in Model.Files)
+                {
+                    <tr>
+                        <td data-label="Datei" class="mat-table__primary"><a href="/Backups?handler=Download&amp;name=@Uri.EscapeDataString(file.Name)" download>@Ui.Icon("download") <span class="nsv-code">@file.Name</span></a></td>
+                        <td data-label="Angelegt" class="mat-text-nowrap">@Ui.Date(file.CreatedLocal)</td>
+                        <td data-label="Größe" class="mat-num">@Ui.Bytes(file.Size)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
