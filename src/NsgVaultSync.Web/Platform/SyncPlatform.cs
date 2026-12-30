@@ -1,9 +1,9 @@
 using System.Diagnostics;
 using System.Reflection;
 using MatPlatform;
-using Microsoft.EntityFrameworkCore;
 using NsgVaultSync.Web.Data;
 using NsgVaultSync.Web.Infrastructure;
+using NsgVaultSync.Web.Sync;
 
 namespace NsgVaultSync.Web.Platform;
 
@@ -11,7 +11,7 @@ namespace NsgVaultSync.Web.Platform;
 /// nsgVaultSync as the Mat apps describe themselves (MatDesign docs/PLATFORM.md): the MatApiDefinition at <c>/api</c> with the tiles MatOS
 /// shows, the health of the app, the sign-in through MatIdentity, the mail through MatSMTP and the notifications of MatOS.
 /// </summary>
-public sealed class SyncPlatform(AppDbContext db, AppPaths paths) : IMatPlatformState, IMatPlatformHealth
+public sealed class SyncPlatform(AppDbContext db, AppPaths paths, SyncCoordinator coordinator) : IMatPlatformState, IMatPlatformHealth
 {
     public const string AppId = "nsgvaultsync";
     public const string Accent = "#1d4ed8";
@@ -43,23 +43,25 @@ public sealed class SyncPlatform(AppDbContext db, AppPaths paths) : IMatPlatform
 
     public async Task<IReadOnlyDictionary<string, MatStateValue>> GetStateAsync(MatPlatformCall call, CancellationToken ct)
     {
-        var last = await db.Runs.AsNoTracking()
-            .Where(r => r.Outcome == SyncOutcome.Succeeded || r.Outcome == SyncOutcome.Warning)
-            .OrderByDescending(r => r.Id).FirstOrDefaultAsync(ct);
-        if (last?.FinishedUtc is not { } finished)
+        var reserve = await ReserveState.ReadAsync(db, coordinator.Current?.RunId, ct);
+        // The number of a run before is no longer true once another one began to clear the reserve and did not get through.
+        var items = reserve.Filling ? new MatStateValue(null, "info", call.T("wird gefüllt", "being filled"))
+            : reserve.Incomplete ? new MatStateValue(null, "warn", call.T("unvollständig", "incomplete"))
+            : new MatStateValue(reserve.LastGood?.ReserveItemsAfter);
+        if (reserve.LastGood is not { FinishedUtc: { } finished } last)
         {
             return new Dictionary<string, MatStateValue>
             {
                 ["days"] = new(null, "warn", call.T("noch nie", "never")),
-                ["items"] = new(null),
+                ["items"] = items,
             };
         }
 
         var days = (int)(DateTime.UtcNow - finished).TotalDays;
         return new Dictionary<string, MatStateValue>
         {
-            ["days"] = new(days, days > OverdueDays ? "warn" : last.Outcome == SyncOutcome.Warning ? "info" : null),
-            ["items"] = new(last.ReserveItemsAfter),
+            ["days"] = new(days, days > OverdueDays || reserve is { Incomplete: true, Filling: false } ? "warn" : last.Outcome == SyncOutcome.Warning ? "info" : null),
+            ["items"] = items,
         };
     }
 

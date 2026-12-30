@@ -98,6 +98,11 @@ public sealed class SyncRun
     public string StartedBy { get; set; } = string.Empty;
     /// <summary>Started with "go ahead anyway" after a check had stopped the run before.</summary>
     public bool Forced { get; set; }
+    /// <summary>
+    /// Set just before the reserve is cleared: from then on it holds what this run makes of it. When such a run does not get through, the
+    /// reserve is incomplete until the next one does (<see cref="Sync.ReserveState"/>).
+    /// </summary>
+    public bool ReserveTouched { get; set; }
     public int? SourceItems { get; set; }
     public int? SourceFolders { get; set; }
     public int? ReserveItemsBefore { get; set; }

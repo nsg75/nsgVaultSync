@@ -25,7 +25,8 @@ public static class SyncChecks
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
 
     /// <param name="lastGood">The last run that filled the reserve (succeeded or with a difference), or null before the first.</param>
-    public static CheckResult Evaluate(VaultCounts source, VaultCounts reserve, SyncRun? lastGood)
+    /// <param name="broken">A run after it that broke off while it replaced the reserve (<see cref="ReserveState.Broken"/>), else null.</param>
+    public static CheckResult Evaluate(VaultCounts source, VaultCounts reserve, SyncRun? lastGood, SyncRun? broken = null)
     {
         if (source.Items == 0)
         {
@@ -39,7 +40,20 @@ public static class SyncChecks
                           "Sonst lass die Reserve, wie sie ist, und prüfe zuerst dein Bitwarden-Konto.");
         }
 
-        if (lastGood is null)
+        if (broken is not null)
+        {
+            // A broken run leaves the reserve empty as a rule, and then there is nothing to lose. What is in there now may be what it left, what
+            // someone entered since, or another vault entered in the settings: the numbers cannot tell, so the person is asked. Only the very
+            // state of the last good run needs no question.
+            var asBefore = lastGood is not null && reserve.Items == lastGood.ReserveItemsAfter && reserve.Folders == lastGood.ReserveFoldersAfter
+                && ChangedAfter(reserve, lastGood.FinishedUtc) is null;
+            if (reserve.Items > 0 && !asBefore)
+            {
+                questions.Add($"Der letzte Abgleich ist abgebrochen, und in der Reserve {(reserve.Items == 1 ? "steht 1 Eintrag" : $"stehen {N(reserve.Items)} Einträge")}{(reserve.LatestRevisionUtc is { } latest ? $", {Changed(latest)}" : "")}. " +
+                              "Hast du dort selbst etwas angelegt oder geändert, übertrage es zuerst nach Bitwarden – der Abgleich ersetzt alles.");
+            }
+        }
+        else if (lastGood is null)
         {
             if (reserve.Items > 0 || reserve.Folders > 0)
             {
@@ -51,10 +65,7 @@ public static class SyncChecks
             var changes = new List<string>();
             if (reserve.Items != lastGood.ReserveItemsAfter) changes.Add($"{N(reserve.Items)} statt {N(lastGood.ReserveItemsAfter)} Einträge");
             if (reserve.Folders != lastGood.ReserveFoldersAfter) changes.Add($"{N(reserve.Folders)} statt {N(lastGood.ReserveFoldersAfter)} Ordner");
-            if (reserve.LatestRevisionUtc is { } latest && lastGood.FinishedUtc is { } finished && latest > finished + ClockSlack)
-            {
-                changes.Add("zuletzt geändert am " + DateTime.SpecifyKind(latest, DateTimeKind.Utc).ToLocalTime().ToString("dd.MM.yyyy HH:mm", De));
-            }
+            if (ChangedAfter(reserve, lastGood.FinishedUtc) is { } changed) changes.Add(changed);
 
             if (changes.Count > 0)
             {
@@ -65,6 +76,15 @@ public static class SyncChecks
 
         return new CheckResult(null, questions);
     }
+
+    /// <summary>"zuletzt geändert am …" when an entry of the reserve is newer than the end of that run, else null.</summary>
+    private static string? ChangedAfter(VaultCounts reserve, DateTime? finished)
+        => reserve.LatestRevisionUtc is { } latest && finished is { } end && latest > end + ClockSlack
+            ? Changed(latest)
+            : null;
+
+    private static string Changed(DateTime latest)
+        => "zuletzt geändert am " + DateTime.SpecifyKind(latest, DateTimeKind.Utc).ToLocalTime().ToString("dd.MM.yyyy HH:mm", De);
 
     private static string N(int? n) => n?.ToString("N0", De) ?? "?";
 }

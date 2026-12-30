@@ -5,7 +5,6 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
-using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using NsgVaultSync.Web.Data;
 using NsgVaultSync.Web.Infrastructure;
@@ -104,16 +103,11 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.KnownProxies.Clear();
 });
 
-// Sign-in and the start of a sync are tried at most a few times a minute.
+// Sign-in, settings and the start of a sync are sent at most a few times a minute by the same user or address.
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    o.AddFixedWindowLimiter("guard", w =>
-    {
-        w.PermitLimit = 10;
-        w.Window = TimeSpan.FromMinutes(1);
-        w.QueueLimit = 0;
-    });
+    o.AddPolicy(SubmitLimit.Policy, SubmitLimit.Partition);
 });
 
 var app = builder.Build();
@@ -122,15 +116,14 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     await db.Database.EnsureCreatedAsync();
-    foreach (var name in await SchemaUpgrader.UpgradeAsync(db)) app.Logger.LogInformation("Added {Name} to the database", name);
+    var added = await SchemaUpgrader.UpgradeAsync(db);
+    foreach (var name in added) app.Logger.LogInformation("Added {Name} to the database", name);
+    if (added.Contains($"{nameof(AppDbContext.Runs)}.{nameof(SyncRun.ReserveTouched)}")) await ReserveState.MarkOlderRunsAsync(db);
     await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL;");
     await scope.ServiceProvider.GetRequiredService<AccountService>()
         .SeedAsync(app.Configuration["NSGVAULTSYNC_ADMIN_PASSWORD"], app.Environment.IsDevelopment(), CancellationToken.None);
     // A run the last stop of the app broke off, and working copies it left behind.
-    await db.Runs.Where(r => r.Outcome == SyncOutcome.Running).ExecuteUpdateAsync(s => s
-        .SetProperty(r => r.Outcome, SyncOutcome.Failed)
-        .SetProperty(r => r.Message, "Durch einen Neustart der App abgebrochen.")
-        .SetProperty(r => r.FinishedUtc, DateTime.UtcNow));
+    await ReserveState.CloseInterruptedAsync(db);
     SyncFlow.ClearWorkDirectory(paths);
     app.Logger.LogInformation("nsgVaultSync {Version}, data in {DataRoot}, working copy in {Work}, MatIdentity {Identity}", SyncPlatform.Version,
         paths.DataRoot, paths.WorkDirectory, platform.IdentityEnabled ? "on" : "off");
@@ -159,8 +152,8 @@ app.UseWhen(c => !c.Request.Path.StartsWithSegments("/api"), branch => branch.Us
 
 app.UseStaticFiles();
 app.UseRouting();
-app.UseRateLimiter();
 app.UseAuthentication();
+app.UseRateLimiter(); // after the sign-in is read: the limit counts per user
 app.UseAuthorization();
 
 app.MapRazorPages();

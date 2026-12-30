@@ -1,12 +1,20 @@
 @page
+@* A refused form comes here as the POST it was: its token must not be checked once more, else the answer is an empty page. *@
+@attribute [IgnoreAntiforgeryToken]
 @{
     Layout = "_AuthLayout";
     var code = int.TryParse(Request.Query["code"], out var c) ? c : 500;
-    ViewData["Title"] = code == 404 ? "Nicht gefunden" : "Fehler";
+    var (icon, title, text) = code switch
+    {
+        404 => ("search", "Diese Seite gibt es nicht", "Der Link ist falsch oder die Seite gibt es nicht mehr."),
+        429 => ("clock", "Zu viele Versuche", "In einer Minute geht es weiter. Deine letzte Eingabe wurde nicht verarbeitet."),
+        _ => ("alert", "Etwas ist schiefgegangen", "Bitte versuche es noch einmal."),
+    };
+    ViewData["Title"] = code switch { 404 => "Nicht gefunden", 429 => "Zu viele Versuche", _ => "Fehler" };
 }
 <div class="mat-empty">
-    <span class="mat-empty__icon">@Ui.Icon(code == 404 ? "search" : "alert")</span>
-    <div class="mat-empty__title">@(code == 404 ? "Diese Seite gibt es nicht" : "Etwas ist schiefgegangen")</div>
-    <p>@(code == 404 ? "Der Link ist falsch oder die Seite gibt es nicht mehr." : "Bitte versuche es noch einmal.")</p>
+    <span class="mat-empty__icon">@Ui.Icon(icon)</span>
+    <div class="mat-empty__title">@title</div>
+    <p>@text</p>
     <a class="mat-btn mat-btn--ghost" href="/">@Ui.Icon("home")<span>Zur Übersicht</span></a>
 </div>

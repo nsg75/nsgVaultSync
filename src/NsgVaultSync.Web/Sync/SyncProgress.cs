@@ -51,6 +51,15 @@ public sealed class SyncProgress
     public string? Message { get; private set; }
     public IReadOnlyList<string> Questions { get; private set; } = [];
 
+    /// <summary>The run came to the step that clears the reserve.</summary>
+    public bool ReserveTouched
+    {
+        get
+        {
+            lock (_gate) return Steps.First(s => s.Key == "clear").State is not (StepState.Pending or StepState.Skipped);
+        }
+    }
+
     public void Start(string key, string? detail = null) => Set(key, StepState.Running, detail);
 
     public void Done(string key, string? detail = null) => Set(key, StepState.Done, detail);

@@ -6,7 +6,8 @@
     ViewData["Sub"] = "Die Reserve deines Bitwarden-Tresors in Vaultwarden – wie aktuell sie ist und was zuletzt geschah.";
     ViewData["Crumbs"] = new List<(string, string?)> { ("Übersicht", null) };
     var days = Model.DaysSince;
-    var tone = days is null ? "mat-stat--warning" : days > SyncPlatform.OverdueDays ? "mat-stat--warning" : Model.LastGood!.Outcome == SyncOutcome.Warning ? "mat-stat--info" : "mat-stat--success";
+    var incomplete = Model.Reserve.Incomplete;
+    var tone = incomplete ? (Model.Reserve.Filling ? "mat-stat--info" : "mat-stat--danger") : days is null ? "mat-stat--warning" : days > SyncPlatform.OverdueDays ? "mat-stat--warning" : Model.LastGood!.Outcome == SyncOutcome.Warning ? "mat-stat--info" : "mat-stat--success";
 }
 @section HeadActions {
     <div class="mat-page__actions"><a class="mat-btn mat-btn--primary" href="/Sync">@Ui.Icon("refresh")<span>Jetzt abgleichen</span></a></div>
@@ -20,7 +21,11 @@
 {
     <div class="mat-alert mat-alert--info">@Ui.Icon("refresh")<div class="mat-alert__body"><strong>Ein Abgleich läuft gerade.</strong> <a href="/Sync?run=@running.RunId">Fortschritt ansehen</a></div></div>
 }
-else if (Model.Last is { Outcome: SyncOutcome.Failed or SyncOutcome.Stopped } last)
+else if (Model.Reserve.Broken is { } broken)
+{
+    <div class="mat-alert mat-alert--danger" role="alert">@Ui.Icon("alert")<div class="mat-alert__body"><strong>Die Reserve ist @(Model.Reserve.Certain ? "" : "womöglich ")unvollständig.</strong> Der Abgleich vom @Ui.Local(broken.StartedUtc) ist abgebrochen, @(Model.Reserve.Certain ? "nachdem" : "vielleicht nachdem") er begonnen hatte, sie zu leeren. Verlass dich erst wieder auf sie, wenn ein Abgleich durchgelaufen ist. <a href="/Sync">Jetzt neu abgleichen</a></div></div>
+}
+@if (Model.Running is null && Model.Last is { Outcome: SyncOutcome.Failed or SyncOutcome.Stopped } last && last.Id != Model.Reserve.Broken?.Id)
 {
     <div class="mat-alert @(last.Outcome == SyncOutcome.Failed ? "mat-alert--danger" : "mat-alert--warning")">@Ui.Icon("alert")<div class="mat-alert__body"><strong>Der letzte Abgleich am @Ui.Local(last.StartedUtc) ist nicht durchgelaufen.</strong> @last.Message <a href="/Sync">Erneut abgleichen</a></div></div>
 }
@@ -29,13 +34,13 @@ else if (Model.Last is { Outcome: SyncOutcome.Failed or SyncOutcome.Stopped } la
     <a class="mat-stat @tone" href="/History">
         <span class="mat-stat__label">Letzter Abgleich</span>
         <span class="mat-stat__value">@Ui.Ago(Model.LastGood?.FinishedUtc)</span>
-        <span class="mat-stat__delta">@(Model.LastGood is null ? "Die Reserve ist noch leer" : Ui.Local(Model.LastGood.FinishedUtc))</span>
+        <span class="mat-stat__delta">@(Model.LastGood is not null ? Ui.Local(Model.LastGood.FinishedUtc) : incomplete ? "Noch keiner durchgelaufen" : "Die Reserve ist noch leer")</span>
         <span class="mat-stat__icon">@Ui.Icon("refresh")</span>
     </a>
-    <div class="mat-stat">
+    <div class="mat-stat @(incomplete ? tone : "")">
         <span class="mat-stat__label">Einträge in der Reserve</span>
-        <span class="mat-stat__value">@Ui.Number(Model.LastGood?.ReserveItemsAfter)</span>
-        <span class="mat-stat__delta">@(Model.LastGood is null ? "–" : $"{Ui.Number(Model.LastGood.ReserveFoldersAfter)} Ordner")</span>
+        <span class="mat-stat__value">@(incomplete ? "?" : Ui.Number(Model.LastGood?.ReserveItemsAfter))</span>
+        <span class="mat-stat__delta">@(Model.Reserve.Filling ? "wird gerade gefüllt" : incomplete ? "unvollständig" : Model.LastGood is null ? "–" : $"{Ui.Number(Model.LastGood.ReserveFoldersAfter)} Ordner")</span>
         <span class="mat-stat__icon">@Ui.Icon("lock")</span>
     </div>
     <div class="mat-stat">

@@ -17,6 +17,9 @@ Benachrichtigungen über MatOS. Konzept: [docs/KONZEPT.md](docs/KONZEPT.md).
 5. Die Reserve **leeren** (endgültig, nicht in den Papierkorb) und die Arbeitskopie **importieren**, danach die Zahlen vergleichen.
 6. **Aufräumen** – auch bei einem Fehler: Arbeitskopie löschen, beide Tresore sperren und abmelden.
 
+Bricht ein Abgleich nach dem Leeren ab (Fehler, Neustart), gilt die Reserve als **unvollständig**, bis einer durchläuft: Übersicht, Notfall-Seite
+und die Kachel in MatOS sagen das, statt den alten Stand zu nennen. Steht dann etwas in der Reserve, fragt der nächste Abgleich, bevor er es ersetzt.
+
 Übernommen werden der persönliche Tresor mit Ordnern, Logins, Notizen, Karten, Identitäten und Feldern; **nicht** Dateianhänge, Papierkorb,
 Sends und Einträge von Organisationen.
 
@@ -27,6 +30,7 @@ Sends und Einträge von Organisationen.
   Container, für Sekunden).
 - **Gespeichert** werden nur die API-Schlüssel beider Konten, verschlüsselt mit ASP.NET Data Protection. Sie öffnen keinen Tresor.
 - Die App ist nur für **Administratoren**; ein lokaler Notzugang `admin` (Passwort `NSGVAULTSYNC_ADMIN_PASSWORD`).
+- Anmeldung, Einstellungen und Abgleich lassen sich höchstens **zehnmal pro Minute** absenden, gezählt je Benutzer oder Adresse. Seiten öffnen zählt nicht.
 - Das Protokoll und der Verlauf enthalten nur Zeiten, Zahlen und Ergebnisse, nie Inhalte eines Tresors.
 
 ## Einrichten

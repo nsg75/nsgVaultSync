@@ -7,16 +7,30 @@
     var address = Model.ReserveServer ?? "(Adresse deines Vaultwarden – in den Einstellungen noch nicht eingetragen)";
 }
 
-<div class="mat-alert @(Model.LastGood is null ? "mat-alert--warning" : "mat-alert--info")">@Ui.Icon("info")<div class="mat-alert__body">
-    @if (Model.LastGood is null)
+@if (Model.Reserve.Filling)
+{
+    <div class="mat-alert mat-alert--warning">@Ui.Icon("refresh")<div class="mat-alert__body"><strong>Die Reserve wird gerade neu gefüllt.</strong> Schalte erst um, wenn der <a href="/Sync?run=@Model.Reserve.Broken!.Id">Abgleich</a> fertig ist.</div></div>
+}
+else if (Model.Reserve.Broken is { } broken)
+{
+    <div class="mat-alert mat-alert--danger" role="alert">@Ui.Icon("alert")<div class="mat-alert__body">
+        <strong>Die Reserve ist @(Model.Reserve.Certain ? "" : "womöglich ")unvollständig, schalte noch nicht um.</strong> Der Abgleich vom @Ui.Local(broken.StartedUtc) ist abgebrochen, @(Model.Reserve.Certain ? "nachdem" : "vielleicht nachdem") er begonnen hatte, sie zu leeren.
+        <a href="/Sync">Gleiche zuerst neu ab</a>. Geht Bitwarden gerade nicht, importiere die neueste <a href="/Backups">Sicherung</a> in die Reserve.
+    </div></div>
+}
+else
+{
+<div class="mat-alert @(Model.Reserve.LastGood is null ? "mat-alert--warning" : "mat-alert--info")">@Ui.Icon("info")<div class="mat-alert__body">
+    @if (Model.Reserve.LastGood is not { } good)
     {
         <text><strong>Die Reserve ist noch leer.</strong> Erst nach dem ersten Abgleich steht dort dein Tresor.</text>
     }
     else
     {
-        <text>Die Reserve hat den Stand vom <strong>@Ui.Local(Model.LastGood.FinishedUtc)</strong> (@Ui.Number(Model.LastGood.ReserveItemsAfter) Einträge). Was du danach in Bitwarden geändert hast, fehlt dort.</text>
+        <text>Die Reserve hat den Stand vom <strong>@Ui.Local(good.FinishedUtc)</strong> (@Ui.Number(good.ReserveItemsAfter) Einträge). Was du danach in Bitwarden geändert hast, fehlt dort.</text>
     }
 </div></div>
+}
 
 <div class="nsv-pair">
     <section class="mat-card" aria-labelledby="switch-title">

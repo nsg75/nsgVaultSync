@@ -65,15 +65,19 @@ public sealed class SyncCoordinator(IServiceScopeFactory scopes, IHostApplicatio
             catch (Exception ex)
             {
                 logger.LogError(ex, "Sync {Run} broke off", run.Id);
-                if (!progress.Finished) progress.Fail("Der Abgleich wurde abgebrochen.");
-                await MarkBrokenAsync(run.Id);
+                // The page loads the result as soon as the progress is over, so the run is written first.
+                var message = await MarkBrokenAsync(run.Id, progress);
+                if (!progress.Finished) progress.Fail(message);
             }
         });
         return run.Id;
     }
 
-    private async Task MarkBrokenAsync(int runId)
+    /// <summary>The run is over; answers what happened, with what it means for the reserve.</summary>
+    private async Task<string> MarkBrokenAsync(int runId, SyncProgress progress)
     {
+        const string message = "Der Abgleich wurde abgebrochen.";
+        static string Note(bool touched) => " " + (touched ? ReserveState.IncompleteNote : ReserveState.UnchangedNote);
         try
         {
             using var scope = scopes.CreateScope();
@@ -81,14 +85,17 @@ public sealed class SyncCoordinator(IServiceScopeFactory scopes, IHostApplicatio
             if (await db.Runs.FindAsync(runId) is { Outcome: SyncOutcome.Running } run)
             {
                 run.Outcome = SyncOutcome.Failed;
-                run.Message = "Der Abgleich wurde abgebrochen.";
+                run.Message = message + Note(run.ReserveTouched);
                 run.FinishedUtc = DateTime.UtcNow;
                 await db.SaveChangesAsync();
+                return run.Message;
             }
         }
         catch (Exception ex)
         {
             logger.LogWarning("Could not mark run {Run} as broken: {Error}", runId, ex.Message);
         }
+
+        return message + Note(progress.ReserveTouched); // the database does not answer: what the run itself knows
     }
 }

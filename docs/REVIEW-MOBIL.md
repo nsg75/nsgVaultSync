@@ -1,7 +1,10 @@
 # Review: nsgVaultSync am Handy
 
 Stand 29.12.2026, geprüft wurde Version 0.1.0 (`f175125`). Schwerpunkt: Darstellung und Bedienung am Handy, dazu Fehler, die dabei im Code
-aufgefallen sind. **Am Code ist nichts geändert**, diese Datei ist nur der Bericht.
+aufgefallen sind.
+
+**Nachtrag 30.12.2026:** Die beiden hohen Punkte (V1 und V2) sind in 0.1.1 behoben. Alles andere ist offen. Die Beschreibungen unten zeigen den Stand
+davor.
 
 ## Ergebnis
 
@@ -37,7 +40,7 @@ Pfade gelten ab `src/NsgVaultSync.Web/`. Aufwand: klein = wenige Zeilen, mittel 
 
 ## Hoch
 
-### V1 · Nach einem abgebrochenen Abgleich meldet die App weiter eine volle Reserve
+### V1 · Nach einem abgebrochenen Abgleich meldet die App weiter eine volle Reserve – behoben in 0.1.1
 `Pages/Emergency.cshtml.cs:17` · `Pages/Index.cshtml:37` · `Program.cs:132` · `Platform/SyncPlatform.cs:62` · mittel · ✔ (ohne MatOS-Kachel)
 
 Bricht ein Abgleich nach „Reserve leeren“ ab (Fehler beim Import, Neustart, Update), ist die Reserve leer. Die Notfall-Seite nennt trotzdem Stand und Anzahl des
@@ -51,7 +54,11 @@ Lauf einen nicht gelungenen Lauf mit diesem Feld gibt (nicht nur den allerletzte
 - die Abbruchmeldung nennt die Lücke (`Program.cs:130`, `MarkBrokenAsync`)
 - `SyncChecks` lässt den Vergleich mit dem letzten Stand aus
 
-### V2 · Das Anfragelimit sperrt bei normaler Bedienung
+**Umgesetzt mit einer Abweichung:** Nach einem Abbruch fragt `SyncChecks` nach, sobald in der Reserve etwas steht, das nicht genau dem letzten guten Stand
+entspricht. Ohne diese Frage wären Einträge verloren gegangen, die jemand nach dem Abbruch dort angelegt hat. Eine leere Reserve wird ohne Frage gefüllt.
+Kommt weniger als 90 % an, gilt der Abgleich als fehlgeschlagen.
+
+### V2 · Das Anfragelimit sperrt bei normaler Bedienung – behoben in 0.1.1
 `Program.cs:111` · klein · ✔
 
 Anmeldung, Abgleich und Einstellungen teilen sich 10 Anfragen pro Minute, und schon das Öffnen einer Seite zählt. Ein Abgleich braucht vom Link der Erinnerung
@@ -148,6 +155,14 @@ letzten Abgleich mitgeben.
   Lauf, der heutige Code übersetzt ihn.
 - Die unverschlüsselte Arbeitskopie eines abgewürgten Laufs wird beim nächsten Start gelöscht.
 - Alle 34 vorhandenen Tests sind grün.
+
+## Beim Beheben gefunden (30.12.2026)
+
+- **V25 · offen:** Die monatliche Erinnerung sieht nur den letzten guten Lauf. Bricht kurz danach ein weiterer Abgleich ab, meldet sie die unvollständige
+  Reserve nicht (`Services/Reminder.cs:80`). Übersicht, Notfall-Seite und Kachel zeigen sie. Lösung: eine eigene Benachrichtigung, sobald ein Lauf nach dem
+  Leeren abbricht.
+- **Behoben in 0.1.1:** Mit MatIdentity wirkten `?local=1`, `?signedOut=1` und `?ssoError=1` nicht. Die lokale Anmeldung öffnete sich nicht, und eine
+  fehlgeschlagene Anmeldung lief im Kreis.
 
 ## Offen: nur am iPhone zu klären
 

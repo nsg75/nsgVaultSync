@@ -1,3 +1,7 @@
+using System.Net;
+using System.Security.Claims;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Http;
 using NsgVaultSync.Web.Data;
 using NsgVaultSync.Web.Infrastructure;
 using NsgVaultSync.Web.Services;
@@ -45,6 +49,66 @@ public sealed class SyncChecksTests
         Assert.True(SyncChecks.Evaluate(new VaultCounts(400, 10, null), new VaultCounts(0, 0, null), null).Clear);
         Assert.Single(SyncChecks.Evaluate(new VaultCounts(400, 10, null), new VaultCounts(5, 0, null), null).Questions);
     }
+
+    [Fact]
+    public void After_a_broken_run_everything_that_is_in_the_reserve_is_a_question()
+    {
+        var broken = new SyncRun { Outcome = SyncOutcome.Failed, ReserveTouched = true, FinishedUtc = Finished.AddDays(1) };
+        // Emptied by the broken run: nothing to lose, with or without a good run before. Never touched after all: the state of the last good run.
+        Assert.True(SyncChecks.Evaluate(new VaultCounts(400, 10, null), new VaultCounts(0, 0, null), Last(), broken).Clear);
+        Assert.True(SyncChecks.Evaluate(new VaultCounts(400, 10, null), new VaultCounts(0, 0, null), null, broken).Clear);
+        Assert.True(SyncChecks.Evaluate(new VaultCounts(400, 10, null), new VaultCounts(400, 10, Finished), Last(), broken).Clear);
+        // Entered before the app noticed the end of the run, left half filled, or another vault with older entries: nobody can tell, so it asks.
+        Assert.Single(SyncChecks.Evaluate(new VaultCounts(400, 10, null), new VaultCounts(1, 0, Finished.AddDays(1).AddMinutes(-5)), Last(), broken).Questions);
+        Assert.Single(SyncChecks.Evaluate(new VaultCounts(400, 10, null), new VaultCounts(120, 3, Finished.AddDays(1).AddMinutes(-1)), null, broken).Questions);
+        Assert.Single(SyncChecks.Evaluate(new VaultCounts(400, 10, null), new VaultCounts(50, 2, Finished.AddDays(-90)), Last(), broken).Questions);
+        Assert.Single(SyncChecks.Evaluate(new VaultCounts(400, 10, null), new VaultCounts(400, 10, Finished.AddHours(1)), Last(), broken).Questions);
+        // A Bitwarden vault that shrank stays a question.
+        Assert.Single(SyncChecks.Evaluate(new VaultCounts(100, 10, null), new VaultCounts(0, 0, null), Last(), broken).Questions);
+    }
+}
+
+public sealed class SubmitLimitTests
+{
+    private static HttpContext Request(string method, string? address = "203.0.113.7", string? user = null)
+    {
+        var http = new DefaultHttpContext();
+        http.Request.Method = method;
+        http.Connection.RemoteIpAddress = address is null ? null : IPAddress.Parse(address);
+        if (user is not null) http.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, user)], "test"));
+        return http;
+    }
+
+    private static int Accepted(PartitionedRateLimiter<HttpContext> limiter, HttpContext http, int times)
+        => Enumerable.Range(0, times).Count(_ => limiter.AttemptAcquire(http).IsAcquired);
+
+    [Fact]
+    public void Opening_pages_is_never_limited_and_uses_up_nothing()
+    {
+        using var limiter = PartitionedRateLimiter.Create<HttpContext, string>(SubmitLimit.Partition);
+        Assert.Equal(100, Accepted(limiter, Request("GET", user: "1"), 100));
+        Assert.Equal(SubmitLimit.PerMinute, Accepted(limiter, Request("POST", user: "1"), 30));
+        Assert.Equal(1, Accepted(limiter, Request("GET", user: "1"), 1));
+    }
+
+    [Fact]
+    public void Nobody_uses_up_the_attempts_of_someone_else()
+    {
+        using var limiter = PartitionedRateLimiter.Create<HttpContext, string>(SubmitLimit.Partition);
+        Assert.Equal(SubmitLimit.PerMinute, Accepted(limiter, Request("POST"), 30));
+        Assert.Equal(1, Accepted(limiter, Request("POST", "198.51.100.9"), 1));
+        // Signed in, the user counts, not the address (others may share it).
+        Assert.Equal(1, Accepted(limiter, Request("POST", user: "1"), 1));
+    }
+
+    [Theory]
+    [InlineData("203.0.113.7", "address:203.0.113.7")]
+    [InlineData("::ffff:203.0.113.7", "address:203.0.113.7")]
+    [InlineData("2001:db8:1:2:aaaa::1", "address:2001:db8:1::/56")]
+    [InlineData("2001:db8:1:ff:bbbb::9", "address:2001:db8:1::/56")]
+    [InlineData("2001:db8:1:100::1", "address:2001:db8:1:100::/56")]
+    [InlineData(null, "address:unknown")]
+    public void The_address_of_a_caller(string? address, string caller) => Assert.Equal(caller, SubmitLimit.Caller(Request("POST", address)));
 }
 
 public sealed class ReminderPlanTests

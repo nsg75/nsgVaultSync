@@ -2,6 +2,7 @@ using System.Globalization;
 using MatPlatform;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using NsgVaultSync.Web.Services;
 
@@ -15,9 +16,9 @@ namespace NsgVaultSync.Web.Pages.Account;
 public sealed class LoginModel(AccountService accounts, MatPlatformSettings platform, ILogger<LoginModel> logger) : PageModel
 {
     [BindProperty(SupportsGet = true)] public string? ReturnUrl { get; set; }
-    [BindProperty(SupportsGet = true)] public bool Local { get; set; }
-    [BindProperty(SupportsGet = true)] public bool SignedOut { get; set; }
-    [BindProperty(SupportsGet = true)] public bool SsoError { get; set; }
+    public bool Local { get; private set; }
+    public bool SignedOut { get; private set; }
+    public bool SsoError { get; private set; }
     [BindProperty] public string UserName { get; set; } = string.Empty;
     [BindProperty] public string Password { get; set; } = string.Empty;
     [BindProperty] public bool RememberMe { get; set; }
@@ -28,6 +29,15 @@ public sealed class LoginModel(AccountService accounts, MatPlatformSettings plat
     public string IdentitySignInUrl => $"/Account/Login?handler=Sso&returnUrl={Uri.EscapeDataString(SafeReturnUrl)}";
     public string LocalSignInUrl => $"/Account/Login?local=1&returnUrl={Uri.EscapeDataString(SafeReturnUrl)}";
     private string SafeReturnUrl => !string.IsNullOrEmpty(ReturnUrl) && Url.IsLocalUrl(ReturnUrl) ? ReturnUrl : "/";
+
+    /// <summary>The flags come as <c>1</c> (links, MatPlatform) or <c>True</c> (redirects of this page); binding a bool would not read the 1.</summary>
+    public override void OnPageHandlerExecuting(PageHandlerExecutingContext context)
+    {
+        bool Flag(string name) => Request.Query[name].ToString() is "1" or "true" or "True";
+        Local = Flag("local");
+        SignedOut = Flag("signedOut");
+        SsoError = Flag("ssoError");
+    }
 
     public async Task<IActionResult> OnGetAsync()
     {

@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NsgVaultSync.Web.Data;
 using NsgVaultSync.Web.Infrastructure;
+using NsgVaultSync.Web.Platform;
 using NsgVaultSync.Web.Services;
 using NsgVaultSync.Web.Sync;
 using NsgVaultSync.Web.Vault;
@@ -105,7 +106,7 @@ public sealed class SyncFlowTests : IAsyncLifetime
 
         Assert.Equal(SyncOutcome.Failed, run.Outcome);
         Assert.Contains("Master-Passwort stimmt nicht", run.Message);
-        Assert.Contains("unverändert", run.Message);
+        Assert.Contains(ReserveState.UnchangedNote, run.Message);
         Assert.Equal(0, _reserve.DeleteAllCalls);
         Assert.Equal(400, _reserve.Items);
         AssertCleanedUp();
@@ -184,6 +185,136 @@ public sealed class SyncFlowTests : IAsyncLifetime
         AssertCleanedUp();
     }
 
+    private async Task<ReserveState> StateAsync(int? running = null)
+    {
+        using var scope = _services.CreateScope();
+        return await ReserveState.ReadAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), running, CancellationToken.None);
+    }
+
+    /// <summary>The tiles as MatOS gets them.</summary>
+    private async Task<IReadOnlyDictionary<string, MatStateValue>> TilesAsync()
+    {
+        using var scope = _services.CreateScope();
+        return await new SyncPlatform(scope.ServiceProvider.GetRequiredService<AppDbContext>(), _paths, new SyncCoordinator(null!, null!, null!)).GetStateAsync(new MatPlatformCall(new Microsoft.AspNetCore.Http.DefaultHttpContext(), "de", "test"), CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task After_a_broken_sync_the_reserve_counts_as_incomplete_until_one_gets_through()
+    {
+        await RunAsync();
+        Assert.False((await StateAsync()).Incomplete);
+        Assert.Equal(412, (await TilesAsync())["items"].Value);
+
+        _reserve.FailAt = "import";
+        var (broken, _) = await RunAsync();
+        Assert.True(broken.ReserveTouched);
+        Assert.Equal(0, _reserve.Items);
+        var state = await StateAsync();
+        Assert.Equal(broken.Id, state.Broken?.Id);
+        Assert.False(state.Filling);
+        var tiles = await TilesAsync();
+        Assert.Null(tiles["items"].Value);
+        Assert.Equal("warn", tiles["items"].Level);
+        Assert.Equal("warn", tiles["days"].Level);
+
+        // A later run that ends before it touches the reserve does not make it whole, and does not say so.
+        var (wrong, _) = await RunAsync("wrong");
+        Assert.False(wrong.ReserveTouched);
+        Assert.Contains("weiterhin unvollständig", wrong.Message);
+        Assert.Equal(broken.Id, (await StateAsync()).Broken?.Id);
+
+        // The next try is not stopped by "something was changed in the reserve": nobody changed it, the broken run emptied it.
+        _reserve.FailAt = null;
+        var (repaired, _) = await RunAsync();
+        Assert.Equal(SyncOutcome.Succeeded, repaired.Outcome);
+        Assert.Equal(412, _reserve.Items);
+        Assert.False((await StateAsync()).Incomplete);
+        Assert.Equal(412, (await TilesAsync())["items"].Value);
+        AssertCleanedUp();
+    }
+
+    [Fact]
+    public async Task What_was_entered_in_the_reserve_after_a_broken_sync_is_not_overwritten_silently()
+    {
+        await RunAsync();
+        _reserve.FailAt = "import";
+        await RunAsync();
+        _reserve.FailAt = null;
+        _reserve.Items = 2;
+        _reserve.LatestRevisionUtc = DateTime.UtcNow; // right after it broke off
+
+        var (run, progress) = await RunAsync();
+        Assert.Equal(SyncOutcome.Stopped, run.Outcome);
+        Assert.Contains("abgebrochen", progress.Questions[0]);
+        Assert.Equal(2, _reserve.Items);
+        Assert.True((await StateAsync()).Incomplete);
+    }
+
+    [Fact]
+    public async Task While_the_reserve_is_filled_the_old_numbers_are_gone()
+    {
+        await RunAsync();
+        ReserveState? during = null, leftOver = null;
+        _reserve.OnImport = () =>
+        {
+            leftOver = StateAsync().GetAwaiter().GetResult();
+            during = StateAsync(leftOver.Broken!.Id).GetAwaiter().GetResult();
+        };
+        await RunAsync();
+        Assert.True(during!.Filling);
+        Assert.True(during.Certain);
+        // In the database such a run may also be left over: only the app knows that it goes on.
+        Assert.False(leftOver!.Filling);
+        Assert.True(leftOver.Incomplete);
+        Assert.False((await StateAsync()).Incomplete);
+    }
+
+    [Fact]
+    public async Task A_restart_in_the_middle_of_a_sync_says_that_the_reserve_may_be_incomplete()
+    {
+        await RunAsync();
+        _reserve.FailAt = "stop";
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => RunAsync());
+        // Another one, stopped before it came to the reserve.
+        using var scope = _services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.Runs.Add(new SyncRun { StartedBy = "test" });
+        await db.SaveChangesAsync();
+
+        await ReserveState.CloseInterruptedAsync(db);
+
+        var runs = await db.Runs.AsNoTracking().OrderByDescending(r => r.Id).Take(2).ToListAsync();
+        Assert.All(runs, r => Assert.Equal(SyncOutcome.Failed, r.Outcome));
+        Assert.All(runs, r => Assert.NotNull(r.FinishedUtc));
+        Assert.Contains(ReserveState.UnchangedNote, runs[0].Message);
+        Assert.Contains("unvollständig", runs[1].Message);
+        Assert.Equal(runs[1].Id, (await StateAsync()).Broken?.Id);
+        AssertCleanedUp();
+    }
+
+    [Fact]
+    public async Task Runs_of_an_older_version_that_broke_off_count_as_incomplete()
+    {
+        using var scope = _services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.Runs.AddRange(
+            new SyncRun { Outcome = SyncOutcome.Failed, Message = "Import fehlgeschlagen. Die Reserve ist womöglich unvollständig – starte den Abgleich erneut." },
+            new SyncRun { Outcome = SyncOutcome.Failed, Message = "Durch einen Neustart der App abgebrochen." },
+            new SyncRun { Outcome = SyncOutcome.Failed, Message = "Das Master-Passwort stimmt nicht. Die Reserve ist unverändert." },
+            new SyncRun { Outcome = SyncOutcome.Succeeded, Message = "Reserve aktuell: 1 Einträge, 0 Ordner." });
+        await db.SaveChangesAsync();
+
+        await ReserveState.MarkOlderRunsAsync(db);
+
+        Assert.Equal([true, true, false, false], await db.Runs.AsNoTracking().OrderBy(r => r.Id).Select(r => r.ReserveTouched).ToListAsync());
+
+        // How far such a run had come is not known, and the pages say so.
+        db.Runs.Add(new SyncRun { Outcome = SyncOutcome.Failed, ReserveTouched = true });
+        await db.SaveChangesAsync();
+        Assert.True((await StateAsync()).Incomplete);
+        Assert.False((await StateAsync()).Certain);
+    }
+
     [Fact]
     public async Task A_partial_import_is_a_warning()
     {
@@ -196,6 +327,20 @@ public sealed class SyncFlowTests : IAsyncLifetime
         _reserve.ImportShortfall = 0;
         var (next, _) = await RunAsync();
         Assert.Equal(SyncOutcome.Succeeded, next.Outcome);
+    }
+
+    [Fact]
+    public async Task An_import_that_lost_most_entries_leaves_an_incomplete_reserve()
+    {
+        await RunAsync();
+        _reserve.ImportShortfall = 400;
+        var (run, progress) = await RunAsync();
+        Assert.Equal(SyncOutcome.Failed, run.Outcome);
+        Assert.Contains("nur 12 von 412", run.Message);
+        Assert.Contains("unvollständig", run.Message);
+        Assert.Equal(StepState.Failed, progress.Steps.Single(s => s.Key == "verify").State);
+        Assert.Equal(run.Id, (await StateAsync()).Broken?.Id);
+        AssertCleanedUp();
     }
 
     [Fact]

@@ -16,10 +16,12 @@ public sealed class FakeVault
     public int Logouts { get; set; }
     public int DeleteAllCalls { get; set; }
     public string? ImportedFrom { get; set; }
-    /// <summary>Throw at this step: login, unlock, export, delete, import.</summary>
+    /// <summary>Throw at this step: login, unlock, export, delete, import; "stop": the app is stopped during the import.</summary>
     public string? FailAt { get; set; }
     /// <summary>The reserve keeps this many fewer entries on import (a partial import).</summary>
     public int ImportShortfall { get; set; }
+    /// <summary>Runs in the middle of an import: what the app says about the reserve just then.</summary>
+    public Action? OnImport { get; set; }
     public List<string> EncryptedExportPasswords { get; } = [];
     public List<string> Calls { get; } = [];
 
@@ -34,6 +36,8 @@ public sealed class FakeVaultFactory(FakeVault source, FakeVault reserve) : IVau
 
 public sealed class FakeVaultClient(FakeVault vault) : IVaultClient
 {
+    private Action? OnImport => vault.OnImport;
+
     public Task<string?> LoginAsync(string server, string clientId, string clientSecret, CancellationToken ct)
     {
         vault.Calls.Add("login");
@@ -87,6 +91,8 @@ public sealed class FakeVaultClient(FakeVault vault) : IVaultClient
     {
         vault.Calls.Add("import");
         if (vault.FailAt == "import") throw new VaultException("Import fehlgeschlagen.");
+        if (vault.FailAt == "stop") throw new OperationCanceledException();
+        OnImport?.Invoke();
         var parts = (await File.ReadAllTextAsync(path, ct)).Split(' ');
         vault.ImportedFrom = path;
         vault.Items = int.Parse(parts[1]) - vault.ImportShortfall;

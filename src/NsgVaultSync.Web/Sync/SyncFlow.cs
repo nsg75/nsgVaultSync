@@ -23,9 +23,7 @@ public sealed class SyncFlow(AppDbContext db, SettingsService settingsService, I
     {
         var run = await db.Runs.FirstAsync(r => r.Id == runId, ct);
         var settings = await settingsService.GetAsync(ct);
-        var lastGood = await db.Runs.AsNoTracking()
-            .Where(r => r.Id != runId && (r.Outcome == SyncOutcome.Succeeded || r.Outcome == SyncOutcome.Warning))
-            .OrderByDescending(r => r.Id).FirstOrDefaultAsync(ct);
+        var before = await ReserveState.ReadAsync(db, null, ct, except: runId);
 
         var outcome = SyncOutcome.Failed;
         string message;
@@ -33,7 +31,6 @@ public sealed class SyncFlow(AppDbContext db, SettingsService settingsService, I
         string? workFile = null;
         await using var source = vaults.Create(SourceProfile);
         await using var reserve = vaults.Create(ReserveProfile);
-        var reserveTouched = false;
         try
         {
             var bitwardenAccess = settingsService.Bitwarden(settings) ?? throw new VaultException("Bitwarden ist in den Einstellungen nicht vollständig eingetragen.");
@@ -71,13 +68,13 @@ public sealed class SyncFlow(AppDbContext db, SettingsService settingsService, I
             var reserveEmail = await reserve.LoginAsync(reserveAccess.Server, reserveAccess.ClientId, reserveAccess.ClientSecret, ct);
             await reserve.UnlockAsync(masterPassword, ct);
             await reserve.SyncAsync(ct);
-            var before = await reserve.CountAsync(ct);
-            run.ReserveItemsBefore = before.Items;
-            run.ReserveFoldersBefore = before.Folders;
-            progress.Done("reserve", $"{reserveEmail} – {N(before.Items)} Einträge, {N(before.Folders)} Ordner");
+            var found = await reserve.CountAsync(ct);
+            run.ReserveItemsBefore = found.Items;
+            run.ReserveFoldersBefore = found.Folders;
+            progress.Done("reserve", $"{reserveEmail} – {N(found.Items)} Einträge, {N(found.Folders)} Ordner");
 
             progress.Start("check");
-            var check = SyncChecks.Evaluate(sourceCounts, before, lastGood);
+            var check = SyncChecks.Evaluate(sourceCounts, found, before.LastGood, before.Broken);
             if (check.HardStop is not null)
             {
                 outcome = SyncOutcome.Failed;
@@ -91,7 +88,7 @@ public sealed class SyncFlow(AppDbContext db, SettingsService settingsService, I
             }
             else
             {
-                (outcome, message) = await FillReserveAsync(reserve, workFile!, sourceCounts, run, progress, check, () => reserveTouched = true, ct);
+                (outcome, message) = await FillReserveAsync(reserve, workFile!, sourceCounts, run, progress, check, ct);
             }
         }
         catch (VaultException ex)
@@ -99,13 +96,13 @@ public sealed class SyncFlow(AppDbContext db, SettingsService settingsService, I
             outcome = SyncOutcome.Failed;
             var said = ex.Message.TrimEnd();
             if (!said.EndsWith('.') && !said.EndsWith('!') && !said.EndsWith('?') && !said.EndsWith('…')) said += ".";
-            message = said + (reserveTouched ? " Die Reserve ist womöglich unvollständig – starte den Abgleich erneut." : " Die Reserve ist unverändert.");
+            message = said + " " + ReserveNote(run, before);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogError(ex, "Sync {Run} failed", runId);
             outcome = SyncOutcome.Failed;
-            message = "Unerwarteter Fehler: " + ex.GetType().Name + (reserveTouched ? ". Die Reserve ist womöglich unvollständig." : ". Die Reserve ist unverändert.");
+            message = "Unerwarteter Fehler: " + ex.GetType().Name + ". " + ReserveNote(run, before);
         }
         finally
         {
@@ -126,14 +123,33 @@ public sealed class SyncFlow(AppDbContext db, SettingsService settingsService, I
         if (outcome is SyncOutcome.Succeeded or SyncOutcome.Warning) await SafeAsync(() => notifier.ResolveDueAsync(CancellationToken.None));
     }
 
-    /// <summary>The reserve cleared, the working copy imported, the numbers compared.</summary>
-    private static async Task<(SyncOutcome, string)> FillReserveAsync(IVaultClient reserve, string workFile, VaultCounts source, SyncRun run,
-        SyncProgress progress, CheckResult check, Action touched, CancellationToken ct)
+    /// <summary>What a run that failed means for the reserve. One that never touched it leaves it as it was, which may be incomplete already.</summary>
+    private static string ReserveNote(SyncRun run, ReserveState before)
+        => run.ReserveTouched ? ReserveState.IncompleteNote
+            : before.Incomplete ? "Die Reserve ist weiterhin unvollständig."
+            : ReserveState.UnchangedNote;
+
+    /// <summary>
+    /// The reserve cleared, the working copy imported, the numbers compared. That the reserve is touched is written down before the first
+    /// entry goes: also a restart in the middle of it leaves a run that says so.
+    /// </summary>
+    private async Task<(SyncOutcome, string)> FillReserveAsync(IVaultClient reserve, string workFile, VaultCounts source, SyncRun run,
+        SyncProgress progress, CheckResult check, CancellationToken ct)
     {
         progress.Done("check", check.Questions.Count > 0 ? "Trotzdem übernehmen bestätigt" : "In Ordnung");
 
         progress.Start("clear");
-        touched();
+        run.ReserveTouched = true;
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch
+        {
+            run.ReserveTouched = false; // not written, so nothing is deleted
+            throw;
+        }
+
         var deleted = await reserve.DeleteAllAsync(new Progress<string>(p => progress.Set("clear", StepState.Running, p)), ct);
         progress.Done("clear", $"{N(deleted)} Einträge entfernt");
 
@@ -150,6 +166,12 @@ public sealed class SyncFlow(AppDbContext db, SettingsService settingsService, I
         {
             progress.Done("verify", "Gleich viele Einträge und Ordner");
             return (SyncOutcome.Succeeded, $"Reserve aktuell: {N(after.Items)} Einträge, {N(after.Folders)} Ordner.");
+        }
+
+        if (after.Items < source.Items * SyncChecks.ShrinkLimit)
+        {
+            // Most of it is missing: that is no reserve to rely on, so the run failed and the reserve counts as incomplete.
+            throw new VaultException($"In der Reserve sind nur {N(after.Items)} von {N(source.Items)} Einträgen angekommen.");
         }
 
         progress.Set("verify", StepState.Warning, "Zahlen weichen ab");
